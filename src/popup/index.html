@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=360">
+  <title>ChalaMedia</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="head">
+    <img class="logo" src="../icons/icon48.png" alt="" width="32" height="32">
+    <div class="titles">
+      <h1>ChalaMedia</h1>
+      <p class="sub" data-i18n="subtitle"></p>
+    </div>
+  </header>
+
+  <section class="card" aria-labelledby="tabs-h">
+    <div class="row between">
+      <h2 id="tabs-h" data-i18n="tabsSection"></h2>
+      <button id="mute-others" class="btn small" type="button" data-i18n="muteOthers"></button>
+    </div>
+    <ul id="tabs" class="tabs"></ul>
+    <p id="empty" class="muted" hidden data-i18n="noMedia"></p>
+  </section>
+
+  <section class="card" aria-labelledby="player-h">
+    <div class="row between">
+      <h2 id="player-h" data-i18n="playerSection"></h2>
+      <span id="target" class="target muted"></span>
+    </div>
+    <p id="status" class="status" role="status" hidden></p>
+
+    <div id="player">
+      <div class="transport">
+        <button class="btn icon" type="button" data-seek="-10" data-i18n-title="back10">−10</button>
+        <button class="btn icon" type="button" data-seek="-5" data-i18n-title="back5">−5</button>
+        <button id="play" class="btn primary" type="button" data-i18n-title="playPause" aria-label="Play/Pause">▶</button>
+        <button class="btn icon" type="button" data-seek="5" data-i18n-title="fwd5">+5</button>
+        <button class="btn icon" type="button" data-seek="10" data-i18n-title="fwd10">+10</button>
+      </div>
+
+      <div class="row between">
+        <span class="label" data-i18n="speed"></span>
+        <output id="rate-out" class="rate-out">1.00x</output>
+      </div>
+      <div id="presets" class="presets"></div>
+      <input id="rate" type="range" min="0.5" max="3" step="0.05" value="1" aria-label="playbackRate">
+
+      <label class="check">
+        <input id="remember" type="checkbox">
+        <span data-i18n="rememberSpeed"></span>
+      </label>
+
+      <button id="pip" class="btn wide" type="button" data-i18n="pip"></button>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span class="muted"><span data-i18n="suite"></span> · <span id="suite"></span></span>
+  </footer>
+
+  <script src="../config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

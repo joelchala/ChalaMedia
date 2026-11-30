@@ -1,0 +1,20 @@
+/dist/build/
+/store/paquetes/
+node_modules/
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+*.bak
+.DS_Store
+Thumbs.db
+/tmp/
+
+# Local AI assistant instructions
+AGENTS.md
+agents.md
+AGENT.md
+agent.md
+CLAUDE.md
+claude.md

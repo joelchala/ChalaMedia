@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="ChalaMedia">
+  <title>ChalaMedia</title>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <!-- Cuerpo cónico (sin mango) -->
+    <polygon points="14,50 34,50 34,78 14,78" fill="#CBD5E1" stroke="#090D12" stroke-width="8" paint-order="stroke"/>
+    <polygon points="34,50 78,24 78,104 34,78" fill="#FFFFFF" stroke="#090D12" stroke-width="8" paint-order="stroke"/>
+    <polygon points="34,64 78,64 78,104 34,78" fill="#CBD5E1"/>
+    <!-- Boca naranja -->
+    <polygon points="76,20 90,20 90,108 76,108" fill="#F97316" stroke="#090D12" stroke-width="8" paint-order="stroke"/>
+    <!-- Ondas de sonido -->
+    <path d="M 106.3 52.4 A 20 20 0 0 1 106.3 75.6" fill="none" stroke="#090D12" stroke-width="12.9"/>
+    <path d="M 117.7 44.2 A 34 34 0 0 1 117.7 83.8" fill="none" stroke="#090D12" stroke-width="12.9"/>
+    <path d="M 106.3 52.4 A 20 20 0 0 1 106.3 75.6" fill="none" stroke="#FB923C" stroke-width="7"/>
+    <path d="M 117.7 44.2 A 34 34 0 0 1 117.7 83.8" fill="none" stroke="#F97316" stroke-width="7"/>
+  </g>
+</svg>
