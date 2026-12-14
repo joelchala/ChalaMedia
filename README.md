@@ -13,6 +13,13 @@
 - **Atajos** (configurables en la página de atajos del navegador): `Alt+Shift+P` play/pausa · `Alt+Shift+I` PiP · `Alt+Shift+M` silenciar las demás.
 - Interfaz bilingüe (ES/EN), tema Negro/Gris/Naranja/Blanco.
 
+## Tiendas (estado al 14/12/2026)
+
+- [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hcloclfmbnnobcpjbdeeegembpfpghlf): publicada (`1.0.0`).
+- [Mozilla Firefox Add-ons](https://addons.mozilla.org/firefox/addon/chalamedia/) (publicada, `1.0.0`).
+- [Opera Add-ons](https://addons.opera.com/developer/) *(`1.0.0` enviada, en moderación)*.
+- Chrome Web Store: sin enviar (cupo de la cuenta lleno).
+
 ## Requisitos y comandos
 
 Node.js `>=22`. Sin `npm install`: no hay dependencias.
