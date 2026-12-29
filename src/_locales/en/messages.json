@@ -16,6 +16,8 @@
   "controlTab": { "message": "Control this tab" },
   "statusAudible": { "message": "Playing" },
   "statusMuted": { "message": "Muted" },
+  "statusPaused": { "message": "Paused" },
+  "statusSilent": { "message": "Silent" },
   "playerSection": { "message": "Player" },
   "playPause": { "message": "Play / Pause" },
   "back10": { "message": "Back 10 s" },
@@ -29,6 +31,9 @@
   "errRestricted": { "message": "The browser does not allow controlling this page." },
   "errPipUnsupported": { "message": "Picture-in-Picture is not available for this player." },
   "errPipGesture": { "message": "The browser requires a gesture on the page: click the video and try again." },
+  "errPlayBlocked": { "message": "The browser blocked playback: click the video and try again." },
+  "errPlayAborted": { "message": "The player interrupted the action. Please try again." },
+  "errMediaUnsupported": { "message": "This player does not support direct control on this page." },
   "errGeneric": { "message": "The action could not be completed." },
   "noTarget": { "message": "No tab selected." },
   "suite": { "message": "Chala Suite" }

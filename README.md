@@ -8,7 +8,7 @@
 
 ## Funciones
 
-- **Radar de pestañas**: lista las pestañas con audio/video (título, dominio, favicon), enfoca con un clic, silencia/activa individualmente o silencia todas las demás.
+- **Radar de pestañas**: lista las pestañas con audio/video (título, dominio, favicon), enfoca con un clic, silencia/activa individualmente o silencia todas las demás. La pestaña activa y la seleccionada siguen listadas aunque su media esté en pausa o sin audio.
 - **Control de `<video>` / `<audio>`**: Play/Pausa, saltos ±5 s / ±10 s, velocidad (`1x`, `1.25x`, `1.5x`, `2x` + slider `0.5x–3.0x`), recordar velocidad por dominio y **Picture-in-Picture**. Recorre Shadow Roots abiertos e iframes.
 - **Atajos** (configurables en la página de atajos del navegador): `Alt+Shift+P` play/pausa · `Alt+Shift+I` PiP · `Alt+Shift+M` silenciar las demás.
 - Interfaz bilingüe (ES/EN), tema Negro/Gris/Naranja/Blanco.
@@ -19,6 +19,14 @@
 - [Mozilla Firefox Add-ons](https://addons.mozilla.org/firefox/addon/chalamedia/) (publicada, `1.0.0`).
 - [Opera Add-ons](https://addons.opera.com/developer/) *(`1.0.0` enviada, en moderación)*.
 - Chrome Web Store: sin enviar (cupo de la cuenta lleno).
+
+## Cambios sin publicar
+
+Las tiendas tienen la `1.0.0` enviada antes de esta corrección (02/12/2026); falta subir versión y reenviar. Detalle en [bug.md](bug.md).
+
+- Play/Pausa vuelve a funcionar y muestra mensajes de error específicos.
+- El radar ya no se vacía a los 2 segundos.
+- Se prioriza el `<video>` visible y con audio.
 
 ## Requisitos y comandos
 

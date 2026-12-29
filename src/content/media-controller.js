@@ -3,7 +3,8 @@
   'use strict';
 
   const KEY = '__chalaMediaController';
-  if (globalThis[KEY] && globalThis[KEY].version === 1) return;
+  const VERSION = 2;
+  if (globalThis[KEY] && globalThis[KEY].version === VERSION) return;
 
   const RATE_MIN = 0.5;
   const RATE_MAX = 3;
@@ -34,14 +35,45 @@
     } catch { return 0; }
   }
 
+  function hasSource(el) {
+    if (el.readyState > 0 || Boolean(el.currentSrc) || Boolean(el.src) || Boolean(el.srcObject)) return true;
+    try {
+      return Boolean(el.querySelector && el.querySelector('source[src]'));
+    } catch {
+      return false;
+    }
+  }
+
+  function isVisible(el) {
+    if (el.tagName === 'AUDIO') return true;
+    if (area(el) <= 0) return false;
+    if (typeof globalThis.getComputedStyle === 'function') {
+      try {
+        const cs = globalThis.getComputedStyle(el);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || Number(cs.opacity) === 0)) {
+          return false;
+        }
+      } catch { /* sin estilo accesible */ }
+    }
+    return true;
+  }
+
   function score(el) {
     const playing = !el.paused && !el.ended;
-    const usable = el.readyState > 0 || Boolean(el.currentSrc) || Boolean(el.src);
-    return (playing ? 1e9 : 0) + (usable ? 1e6 : 0) + Math.min(area(el), 1e6) + (el.duration > 0 ? 1 : 0);
+    const visible = isVisible(el);
+    const audible = playing && !el.muted && (el.volume === undefined || el.volume > 0);
+    const hasDur = Number.isFinite(el.duration) && el.duration > 0;
+    const px = Math.min(Math.round(area(el)), 9e6);
+    return (visible ? 1e12 : 0) +
+      (audible ? 1e11 : 0) +
+      (playing ? 1e10 : 0) +
+      (el.readyState > 0 ? 1e8 : 0) +
+      (hasDur ? 1e7 : 0) +
+      px;
   }
 
   function pickActive() {
-    const list = findMedia();
+    const list = findMedia().filter(hasSource);
     if (list.length === 0) return null;
     return list.reduce((best, el) => (score(el) > score(best) ? el : best));
   }
@@ -58,6 +90,8 @@
       score: score(el),
       kind: isVideo ? 'video' : 'audio',
       paused: Boolean(el.paused),
+      muted: Boolean(el.muted),
+      ended: Boolean(el.ended),
       currentTime: Number.isFinite(el.currentTime) ? el.currentTime : 0,
       duration: Number.isFinite(el.duration) ? el.duration : null,
       rate: el.playbackRate,
@@ -89,21 +123,37 @@
     }
   }
 
+  function mapPlayError(err) {
+    const name = err && err.name;
+    if (name === 'NotAllowedError') return 'play-blocked';
+    if (name === 'AbortError') return 'play-aborted';
+    if (name === 'NotSupportedError') return 'media-unsupported';
+    return name || 'failed';
+  }
+
   async function run(action, value) {
     const el = pickActive();
     if (!el) return { hasMedia: false, score: -1 };
     let error = null;
+    let detail = '';
     try {
       switch (action) {
         case 'state':
           break;
+        case 'play':
+          await el.play();
+          break;
+        case 'pause':
+          el.pause();
+          break;
         case 'toggle':
-          if (el.paused) await el.play(); else el.pause();
+          if (el.paused || el.ended) await el.play(); else el.pause();
           break;
         case 'seek': {
           const delta = Number(value) || 0;
+          const cur = Number.isFinite(el.currentTime) ? el.currentTime : 0;
           const max = Number.isFinite(el.duration) ? el.duration : Infinity;
-          el.currentTime = Math.min(max, Math.max(0, el.currentTime + delta));
+          el.currentTime = Math.min(max, Math.max(0, cur + delta));
           break;
         }
         case 'rate':
@@ -116,12 +166,16 @@
           error = 'unknown-action';
       }
     } catch (err) {
-      error = (err && err.name) || 'failed';
+      error = (action === 'toggle' || action === 'play') ? mapPlayError(err) : ((err && err.name) || 'failed');
+      detail = err && err.message ? String(err.message) : '';
     }
     const snap = snapshot(el);
-    if (error) snap.error = error;
+    if (error) {
+      snap.error = error;
+      if (detail) snap.detail = detail;
+    }
     return snap;
   }
 
-  globalThis[KEY] = Object.freeze({ version: 1, run });
+  globalThis[KEY] = Object.freeze({ version: VERSION, run });
 })();

@@ -16,6 +16,8 @@
   "controlTab": { "message": "Controlar esta pestaña" },
   "statusAudible": { "message": "Suena" },
   "statusMuted": { "message": "Silenciada" },
+  "statusPaused": { "message": "En pausa" },
+  "statusSilent": { "message": "Sin audio" },
   "playerSection": { "message": "Reproductor" },
   "playPause": { "message": "Reproducir / Pausa" },
   "back10": { "message": "Retroceder 10 s" },
@@ -29,6 +31,9 @@
   "errRestricted": { "message": "El navegador no permite controlar esta página." },
   "errPipUnsupported": { "message": "Picture-in-Picture no está disponible para este reproductor." },
   "errPipGesture": { "message": "El navegador exige un gesto en la página: haz clic en el video e inténtalo de nuevo." },
+  "errPlayBlocked": { "message": "El navegador bloqueó la reproducción: haz clic en el video e inténtalo de nuevo." },
+  "errPlayAborted": { "message": "El reproductor interrumpió la acción. Inténtalo de nuevo." },
+  "errMediaUnsupported": { "message": "Este reproductor no admite el control directo en esta página." },
   "errGeneric": { "message": "No se pudo completar la acción." },
   "noTarget": { "message": "Sin pestaña seleccionada." },
   "suite": { "message": "Suite Chala" }

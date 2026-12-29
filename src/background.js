@@ -38,7 +38,7 @@ if (typeof importScripts === 'function') importScripts('config.js');
   }
 
   // ---------- Pestañas ----------
-  function describeTab(t) {
+  function describeTab(t, extra = {}) {
     return {
       id: t.id,
       windowId: t.windowId,
@@ -48,15 +48,39 @@ if (typeof importScripts === 'function') importScripts('config.js');
       audible: Boolean(t.audible),
       muted: Boolean(t.mutedInfo && t.mutedInfo.muted),
       active: Boolean(t.active),
-      restricted: C.isRestrictedUrl(t.url || '')
+      restricted: C.isRestrictedUrl(t.url || ''),
+      ...extra
     };
   }
 
-  async function listMediaTabs() {
-    const tabs = await api.tabs.query({});
-    return tabs
-      .filter((t) => t.audible || (t.mutedInfo && t.mutedInfo.muted))
-      .map(describeTab);
+  async function listMediaTabs(targetId = null, active = null) {
+    const allTabs = await api.tabs.query({});
+    const map = new Map();
+    for (const t of allTabs) {
+      if (t.audible || (t.mutedInfo && t.mutedInfo.muted)) {
+        map.set(t.id, describeTab(t));
+      }
+    }
+
+    const candidates = [];
+    if (active) candidates.push(active);
+    if (targetId != null) {
+      const targetTab = allTabs.find((t) => t.id === targetId);
+      if (targetTab) candidates.push(targetTab);
+    }
+
+    const seenIds = new Set();
+    for (const cand of candidates) {
+      if (!cand || seenIds.has(cand.id)) continue;
+      seenIds.add(cand.id);
+      if (map.has(cand.id) || C.isRestrictedUrl(cand.url || '')) continue;
+      const st = await probeTabMedia(cand);
+      if (st && st.hasMedia) {
+        map.set(cand.id, describeTab(cand, { hasMedia: true, paused: Boolean(st.paused) }));
+      }
+    }
+
+    return [...map.values()];
   }
 
   async function activeTab() {
@@ -88,10 +112,17 @@ if (typeof importScripts === 'function') importScripts('config.js');
 
   // ---------- Control de media (inyección idempotente) ----------
   async function ensureInjected(tabId) {
-    await api.scripting.executeScript({
-      target: { tabId, allFrames: true },
-      files: ['content/media-controller.js']
-    });
+    try {
+      await api.scripting.executeScript({
+        target: { tabId, allFrames: true },
+        files: ['content/media-controller.js']
+      });
+    } catch {
+      await api.scripting.executeScript({
+        target: { tabId },
+        files: ['content/media-controller.js']
+      });
+    }
   }
 
   function runInPage(action, value) {
@@ -99,19 +130,49 @@ if (typeof importScripts === 'function') importScripts('config.js');
     return ctl ? ctl.run(action, value) : { hasMedia: false, score: -1 };
   }
 
-  async function mediaCommand(tabId, action, value, applyRemembered) {
-    const tab = await api.tabs.get(tabId);
-    if (C.isRestrictedUrl(tab.url || '')) return { ok: false, error: 'restricted' };
+  async function probeFrames(tabId) {
+    let probes;
     try {
-      await ensureInjected(tabId);
-      const probes = await api.scripting.executeScript({
+      probes = await api.scripting.executeScript({
         target: { tabId, allFrames: true },
         func: runInPage,
         args: ['state']
       });
-      const best = probes
-        .filter((r) => r && r.result && r.result.hasMedia)
-        .sort((a, b) => b.result.score - a.result.score)[0];
+    } catch {
+      probes = await api.scripting.executeScript({
+        target: { tabId },
+        func: runInPage,
+        args: ['state']
+      });
+    }
+    return (probes || [])
+      .filter((r) => r && r.result && r.result.hasMedia)
+      .sort((a, b) => b.result.score - a.result.score)[0] || null;
+  }
+
+  async function probeTabMedia(tab) {
+    if (!tab || C.isRestrictedUrl(tab.url || '')) return null;
+    try {
+      await ensureInjected(tab.id);
+      const best = await probeFrames(tab.id);
+      return best ? best.result : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function mediaCommand(tabId, action, value, applyRemembered) {
+    let tab;
+    try {
+      tab = await api.tabs.get(tabId);
+    } catch {
+      return { ok: false, error: 'tab-closed' };
+    }
+    if (!tab) return { ok: false, error: 'tab-closed' };
+    if (C.isRestrictedUrl(tab.url || '')) return { ok: false, error: 'restricted' };
+    try {
+      await ensureInjected(tabId);
+      const best = await probeFrames(tabId);
       if (!best) return { ok: false, error: 'no-media' };
 
       const host = C.hostOf(tab.url || '');
@@ -126,13 +187,30 @@ if (typeof importScripts === 'function') importScripts('config.js');
 
       let state = best.result;
       if (act !== 'state') {
-        const [res] = await api.scripting.executeScript({
-          target: { tabId, frameIds: [best.frameId] },
-          func: runInPage,
-          args: [act, val]
-        });
+        const execArgs = [act, val === undefined ? null : val];
+        let execRes = null;
+        try {
+          execRes = await api.scripting.executeScript({
+            target: { tabId, frameIds: [best.frameId] },
+            func: runInPage,
+            args: execArgs
+          });
+        } catch {
+          execRes = null;
+        }
+        if (!Array.isArray(execRes) || execRes.length === 0) {
+          const retryBest = await probeFrames(tabId);
+          if (retryBest) {
+            execRes = await api.scripting.executeScript({
+              target: { tabId, frameIds: [retryBest.frameId] },
+              func: runInPage,
+              args: execArgs
+            });
+          }
+        }
+        const res = Array.isArray(execRes) ? execRes[0] : null;
         state = (res && res.result) || state;
-        if (state.error) return { ok: false, error: state.error, state };
+        if (state.error) return { ok: false, error: state.error, detail: state.detail || '', state };
         if (act === 'rate' && action === 'rate' && settings.rememberRate) {
           await saveRate(host, C.clampRate(val));
         }
@@ -147,14 +225,19 @@ if (typeof importScripts === 'function') importScripts('config.js');
   async function handle(msg) {
     switch (msg && msg.type) {
       case 'listTabs': {
-        const [tabs, active, settings] = await Promise.all([listMediaTabs(), activeTab(), getSettings()]);
+        const [active, settings] = await Promise.all([activeTab(), getSettings()]);
+        const tabs = await listMediaTabs(msg.targetId != null ? msg.targetId : null, active);
         return { ok: true, tabs, activeId: active ? active.id : null, activeTab: active ? describeTab(active) : null, settings };
       }
       case 'focus':
         await focusTab(msg.tabId);
         return { ok: true };
       case 'toggleMute':
-        return { ok: true, muted: await toggleMute(msg.tabId) };
+        try {
+          return { ok: true, muted: await toggleMute(msg.tabId) };
+        } catch {
+          return { ok: false, error: 'tab-closed' };
+        }
       case 'muteOthers':
         return { ok: true, ...(await muteOthers(msg.exceptTabId)) };
       case 'media':
@@ -178,8 +261,9 @@ if (typeof importScripts === 'function') importScripts('config.js');
     if (command === 'toggle-play') {
       const r = await mediaCommand(active.id, 'toggle');
       if (!r.ok && r.error === 'no-media') {
-        const audible = (await listMediaTabs()).find((t) => t.audible && !t.restricted);
-        if (audible) await mediaCommand(audible.id, 'toggle');
+        const tabs = await listMediaTabs();
+        const target = tabs.find((t) => t.audible && !t.restricted) || tabs.find((t) => !t.restricted);
+        if (target) await mediaCommand(target.id, 'toggle');
       }
     } else if (command === 'toggle-pip') {
       await mediaCommand(active.id, 'pip');

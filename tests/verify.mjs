@@ -96,7 +96,11 @@ test('i18n: toda clave usada existe', () => {
   for (const m of html.matchAll(/data-i18n(?:-title)?="(\w+)"/g)) used.add(m[1]);
   for (const m of read('src/popup/app.js').matchAll(/\bt\('(\w+)'\)|showStatus\('(\w+)'\)/g)) used.add(m[1] || m[2]);
   for (const m of read('src/manifest.json').matchAll(/__MSG_(\w+)__/g)) used.add(m[1]);
-  for (const k of ['errNoMedia', 'errRestricted', 'errPipUnsupported', 'errPipGesture', 'errGeneric']) used.add(k);
+  for (const k of [
+    'errNoMedia', 'errRestricted', 'errPipUnsupported', 'errPipGesture',
+    'errPlayBlocked', 'errPlayAborted', 'errMediaUnsupported', 'errGeneric',
+    'statusPaused', 'statusSilent'
+  ]) used.add(k);
   for (const k of used) assert.ok(keys.has(k), `clave i18n inexistente: ${k}`);
 });
 
@@ -167,10 +171,21 @@ test('config: isRestrictedUrl, clampRate, presets', () => {
 // ---------- Control de media (DOM simulado) ----------
 function fakeMedia(tag, o = {}) {
   const el = {
-    tagName: tag, paused: true, ended: false, readyState: 4, currentSrc: 'x', src: 'x', currentTime: 20, duration: 100,
-    playbackRate: 1, shadowRoot: null, disablePictureInPicture: false, w: 640, h: 360, ...o,
+    tagName: tag, paused: true, ended: false, muted: false, volume: 1,
+    readyState: 4, currentSrc: 'x', src: 'x', srcObject: null, currentTime: 20, duration: 100,
+    playbackRate: 1, shadowRoot: null, disablePictureInPicture: false, w: 640, h: 360, style: {}, ...o,
     getBoundingClientRect() { return { width: this.w, height: this.h }; },
-    async play() { this.paused = false; }, pause() { this.paused = true; },
+    querySelector() { return null; },
+    async play() {
+      if (this.playError) {
+        const e = new Error(this.playErrorMessage || 'play failed');
+        e.name = this.playError;
+        throw e;
+      }
+      this.paused = false;
+      this.ended = false;
+    },
+    pause() { this.paused = true; },
     async requestPictureInPicture() { if (this.pipError) { const e = new Error('x'); e.name = this.pipError; throw e; } doc.pictureInPictureElement = this; }
   };
   return el;
@@ -182,7 +197,14 @@ function loadController(elements, extra = {}) {
     querySelectorAll: () => elements,
     async exitPictureInPicture() { doc.pictureInPictureElement = null; }, ...extra
   };
-  const ctx = { document: doc };
+  const ctx = {
+    document: doc,
+    getComputedStyle: (el) => ({
+      display: (el.style && el.style.display) || 'block',
+      visibility: (el.style && el.style.visibility) || 'visible',
+      opacity: (el.style && el.style.opacity != null) ? String(el.style.opacity) : '1'
+    })
+  };
   ctx.globalThis = ctx;
   const code = read('src/content/media-controller.js');
   vm.runInNewContext(code, ctx);
@@ -249,6 +271,144 @@ test('media-controller: recorre Shadow Roots abiertos', async () => {
   const host = { tagName: 'DIV', shadowRoot: { querySelectorAll: () => [inner] } };
   const { ctx } = loadController([host]);
   assert.equal((await ctx.__chalaMediaController.run('state')).hasMedia, true);
+});
+
+test('media-controller: ignora vacíos/ocultos, prioriza audio/tamaño, acciones y errores', async () => {
+  const empty = fakeMedia('VIDEO', { readyState: 0, currentSrc: '', src: '' });
+  assert.equal((await loadController([empty]).ctx.__chalaMediaController.run('state')).hasMedia, false);
+
+  const hidden = fakeMedia('VIDEO', { paused: false, w: 1280, h: 720, style: { display: 'none' } });
+  const zeroArea = fakeMedia('VIDEO', { paused: false, w: 0, h: 0 });
+  const visible = fakeMedia('VIDEO', { paused: true, w: 640, h: 360 });
+  const { ctx: cVis } = loadController([hidden, zeroArea, visible]);
+  await cVis.__chalaMediaController.run('play');
+  assert.equal(visible.paused, false);
+  assert.equal(hidden.paused, false);
+  await cVis.__chalaMediaController.run('pause');
+  assert.equal(visible.paused, true);
+
+  const mutedPlaying = fakeMedia('VIDEO', { paused: false, muted: true, w: 1920, h: 1080 });
+  const audiblePlaying = fakeMedia('VIDEO', { paused: false, muted: false, w: 640, h: 360 });
+  const { ctx: cAud } = loadController([mutedPlaying, audiblePlaying]);
+  assert.equal((await cAud.__chalaMediaController.run('state')).muted, false);
+
+  const hd = fakeMedia('VIDEO', { w: 1280, h: 720, playbackRate: 1.25 });
+  const fhd = fakeMedia('VIDEO', { w: 1920, h: 1080, playbackRate: 1.5 });
+  const { ctx: cRes } = loadController([hd, fhd]);
+  assert.equal((await cRes.__chalaMediaController.run('state')).rate, 1.5);
+
+  const ended = fakeMedia('VIDEO', { paused: false, ended: true });
+  await loadController([ended]).ctx.__chalaMediaController.run('toggle');
+  assert.equal(ended.ended, false);
+  assert.equal(ended.paused, false);
+
+  const nanSeek = fakeMedia('VIDEO', { currentTime: Number.NaN });
+  await loadController([nanSeek]).ctx.__chalaMediaController.run('seek', 5);
+  assert.equal(nanSeek.currentTime, 5);
+
+  for (const [name, expected] of [
+    ['NotAllowedError', 'play-blocked'],
+    ['AbortError', 'play-aborted'],
+    ['NotSupportedError', 'media-unsupported']
+  ]) {
+    const blocked = fakeMedia('VIDEO', { playError: name, playErrorMessage: `msg:${name}` });
+    const res = await loadController([blocked]).ctx.__chalaMediaController.run('toggle');
+    assert.equal(res.error, expected);
+    assert.equal(res.detail, `msg:${name}`);
+  }
+});
+
+test('background.js: sin undefined en executeScript, radar con media en pausa y tab-closed', async () => {
+  const tabsData = [
+    { id: 1, windowId: 10, url: 'https://video.example/watch', title: 'Video', active: true, audible: false, mutedInfo: { muted: false } },
+    { id: 2, windowId: 10, url: 'https://docs.example/', title: 'Docs', active: false, audible: false, mutedInfo: { muted: false } }
+  ];
+  const videoEl = fakeMedia('VIDEO', { paused: false });
+  const { ctx: pageCtx } = loadController([videoEl]);
+  const storageData = {};
+  let msgHandler = null;
+  let cmdHandler = null;
+  let failAllFramesOnce = true;
+
+  const chromeMock = {
+    storage: {
+      local: {
+        async get(k) { return { [k]: storageData[k] }; },
+        async set(obj) { Object.assign(storageData, obj); }
+      }
+    },
+    tabs: {
+      async query(q) {
+        if (q && q.active) return tabsData.filter((t) => t.active);
+        return tabsData;
+      },
+      async get(id) {
+        const found = tabsData.find((t) => t.id === id);
+        if (!found) throw new Error('No tab with id');
+        return found;
+      },
+      async update(id, patch) {
+        const found = tabsData.find((t) => t.id === id);
+        if (!found) throw new Error('No tab with id');
+        if (patch.muted != null) found.mutedInfo = { muted: patch.muted };
+        return found;
+      }
+    },
+    windows: { async update() {} },
+    scripting: {
+      async executeScript(opts) {
+        if (opts.args) {
+          for (const a of opts.args) {
+            assert.notEqual(a, undefined, 'executeScript args no debe contener undefined');
+          }
+        }
+        if (opts.target.allFrames && failAllFramesOnce) {
+          failAllFramesOnce = false;
+          throw new Error('Cannot access contents of frame');
+        }
+        if (opts.target.tabId !== 1) return [{ frameId: 0, result: { hasMedia: false, score: -1 } }];
+        if (opts.files) return [{ frameId: 0, result: null }];
+        pageCtx.__execArgs = opts.args || [];
+        const fn = vm.runInNewContext(`(${opts.func.toString()})`, pageCtx);
+        const res = await fn(...pageCtx.__execArgs);
+        return [{ frameId: 0, result: res }];
+      }
+    },
+    runtime: {
+      onMessage: { addListener(fn) { msgHandler = fn; } }
+    },
+    commands: {
+      onCommand: { addListener(fn) { cmdHandler = fn; } }
+    }
+  };
+
+  const bgCtx = { URL, chrome: chromeMock };
+  bgCtx.globalThis = bgCtx;
+  vm.runInNewContext(read('src/config.js'), bgCtx);
+  vm.runInNewContext(read('src/background.js'), bgCtx);
+
+  const sendMsg = (msg) => new Promise((resolve) => msgHandler(msg, {}, resolve));
+
+  let res = await sendMsg({ type: 'media', tabId: 1, action: 'toggle' });
+  assert.equal(res.ok, true);
+  assert.equal(res.state.paused, true);
+
+  res = await sendMsg({ type: 'media', tabId: 1, action: 'pip' });
+  assert.equal(res.ok, true);
+  assert.equal(res.state.pipActive, true);
+
+  const list = await sendMsg({ type: 'listTabs', targetId: 1 });
+  assert.equal(list.ok, true);
+  assert.equal(list.tabs.some((t) => t.id === 1 && t.paused === true && t.hasMedia === true), true);
+  assert.equal(list.tabs.some((t) => t.id === 2), false);
+
+  cmdHandler('toggle-play');
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(videoEl.paused, false);
+
+  const closed = await sendMsg({ type: 'media', tabId: 999, action: 'state' });
+  assert.equal(closed.ok, false);
+  assert.equal(closed.error, 'tab-closed');
 });
 
 test('background.js: lógica de mensajería, atajos e inyección idempotente', () => {

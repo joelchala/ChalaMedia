@@ -7,7 +7,17 @@
   const $ = (id) => document.getElementById(id);
   const t = (key) => api.i18n.getMessage(key) || key;
 
-  const state = { targetId: null, tabs: [], activeId: null, restrictedActive: false, applied: false, busy: false };
+  const state = {
+    targetId: null,
+    tabs: [],
+    activeId: null,
+    activeTab: null,
+    applied: false,
+    busy: false,
+    draggingRate: false,
+    actionErrorUntil: 0
+  };
+  let mediaSeq = 0;
 
   const send = (msg) => api.runtime.sendMessage(msg);
 
@@ -15,6 +25,8 @@
     document.documentElement.lang = api.i18n.getUILanguage().startsWith('en') ? 'en' : 'es';
     for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
     for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
+    const playBtn = $('play');
+    if (playBtn) playBtn.setAttribute('aria-label', t('playPause'));
   }
 
   function showStatus(key) {
@@ -25,8 +37,16 @@
 
   const fmtRate = (r) => `${Number(r).toFixed(2)}x`;
   const errKey = (e) => ({
-    'no-media': 'errNoMedia', restricted: 'errRestricted',
-    'pip-unsupported': 'errPipUnsupported', 'pip-gesture': 'errPipGesture'
+    'no-media': 'errNoMedia',
+    restricted: 'errRestricted',
+    'pip-unsupported': 'errPipUnsupported',
+    'pip-gesture': 'errPipGesture',
+    'play-blocked': 'errPlayBlocked',
+    NotAllowedError: 'errPlayBlocked',
+    'play-aborted': 'errPlayAborted',
+    AbortError: 'errPlayAborted',
+    'media-unsupported': 'errMediaUnsupported',
+    NotSupportedError: 'errMediaUnsupported'
   })[e] || 'errGeneric';
 
   // ---------- Lista de pestañas ----------
@@ -70,8 +90,19 @@
       const host = document.createElement('span');
       host.textContent = tab.host;
       const badge = document.createElement('span');
-      badge.className = 'badge' + (tab.muted ? '' : ' on');
-      badge.textContent = tab.muted ? t('statusMuted') : t('statusAudible');
+      if (tab.muted) {
+        badge.className = 'badge';
+        badge.textContent = t('statusMuted');
+      } else if (tab.audible) {
+        badge.className = 'badge on';
+        badge.textContent = t('statusAudible');
+      } else if (tab.paused === false) {
+        badge.className = 'badge on';
+        badge.textContent = t('statusSilent');
+      } else {
+        badge.className = 'badge';
+        badge.textContent = t('statusPaused');
+      }
       meta.append(host, badge);
       info.append(name, meta);
       info.addEventListener('click', () => send({ type: 'focus', tabId: tab.id }).then(() => window.close()));
@@ -81,7 +112,7 @@
       mute.className = 'btn';
       mute.textContent = tab.muted ? '🔇' : '🔊';
       mute.title = tab.muted ? t('unmuteTab') : t('muteTab');
-      mute.addEventListener('click', async () => { await send({ type: 'toggleMute', tabId: tab.id }); refresh(); });
+      mute.addEventListener('click', async () => { await send({ type: 'toggleMute', tabId: tab.id }); refresh(false); });
 
       const ctl = document.createElement('button');
       ctl.type = 'button';
@@ -94,11 +125,22 @@
       li.append(favicon(tab), info, mute, ctl);
       ul.append(li);
     }
+
+    const refId = state.targetId != null ? state.targetId : state.activeId;
+    const others = state.tabs.filter((x) => x.id !== refId);
+    const hasAudibleOthers = others.some((x) => x.audible && !x.muted);
+    const hasMutedOthers = others.some((x) => x.muted);
+    const muteOthersBtn = $('mute-others');
+    muteOthersBtn.textContent = (!hasAudibleOthers && hasMutedOthers) ? t('unmuteOthers') : t('muteOthers');
+    muteOthersBtn.disabled = !hasAudibleOthers && !hasMutedOthers;
   }
 
   // ---------- Reproductor ----------
   function targetTab() {
-    return state.tabs.find((x) => x.id === state.targetId) || null;
+    const found = state.tabs.find((x) => x.id === state.targetId);
+    if (found) return found;
+    if (state.activeTab && state.activeTab.id === state.targetId) return state.activeTab;
+    return null;
   }
 
   function renderPlayer(s) {
@@ -108,21 +150,46 @@
     player.classList.toggle('disabled', !s || !s.hasMedia);
     if (!s || !s.hasMedia) return;
     $('play').textContent = s.paused ? '▶' : '⏸';
-    $('rate').value = String(s.rate);
-    $('rate-out').textContent = fmtRate(s.rate);
+    if (!state.draggingRate) {
+      $('rate').value = String(s.rate);
+      $('rate-out').textContent = fmtRate(s.rate);
+    }
     for (const b of $('presets').children) b.classList.toggle('active', Math.abs(Number(b.dataset.rate) - s.rate) < 0.001);
     $('pip').classList.toggle('active', Boolean(s.pipActive));
     $('pip').disabled = !s.pipSupported && !s.pipActive;
   }
 
-  async function media(action, value, applyRemembered = false) {
+  async function media(action, value, opts = {}) {
+    const { applyRemembered = false, poll = false } = typeof opts === 'boolean' ? { applyRemembered: opts } : opts;
     if (state.targetId == null) { showStatus('noTarget'); renderPlayer(null); return; }
+    if (!poll) state.actionErrorUntil = 0;
+    const seq = ++mediaSeq;
     const res = await send({ type: 'media', tabId: state.targetId, action, value, applyRemembered });
+    if (seq !== mediaSeq) return;
+
+    if (res && res.error === 'tab-closed') {
+      state.targetId = null;
+      state.applied = false;
+      if (!poll) refresh(false);
+      else { showStatus('noTarget'); renderPlayer(null); }
+      return;
+    }
+
     if (res && res.ok) {
-      showStatus(null);
+      if (!poll || Date.now() >= state.actionErrorUntil) showStatus(null);
       renderPlayer(res.state);
+      const tEntry = state.tabs.find((x) => x.id === state.targetId);
+      if (tEntry && !poll) {
+        tEntry.paused = Boolean(res.state.paused);
+        renderTabs();
+      }
     } else {
-      showStatus(errKey(res && res.error));
+      const errCode = res && res.error;
+      if (!poll && errCode) state.actionErrorUntil = Date.now() + 5000;
+      if (errCode && errCode !== 'no-media' && errCode !== 'restricted') {
+        console.warn('[ChalaMedia]', errCode, (res && res.detail) || '');
+      }
+      showStatus(errKey(errCode));
       renderPlayer(res && res.state ? res.state : null);
     }
   }
@@ -130,31 +197,42 @@
   async function selectTarget(id) {
     state.targetId = id;
     state.applied = false;
+    state.actionErrorUntil = 0;
     renderTabs();
-    await media('state', undefined, true);
+    await media('state', undefined, { applyRemembered: true, poll: false });
     state.applied = true;
   }
 
   // ---------- Refresco ----------
-  async function refresh() {
-    const res = await send({ type: 'listTabs' });
-    if (!res || !res.ok) return;
-    state.tabs = res.tabs;
-    state.activeId = res.activeId;
-    $('remember').checked = Boolean(res.settings.rememberRate);
+  async function refresh(isPoll = false) {
+    if (state.busy) return;
+    state.busy = true;
+    try {
+      const res = await send({ type: 'listTabs', targetId: state.targetId });
+      if (!res || !res.ok) return;
+      state.tabs = res.tabs;
+      state.activeId = res.activeId;
+      state.activeTab = res.activeTab || null;
+      $('remember').checked = Boolean(res.settings.rememberRate);
 
-    if (state.targetId == null) {
-      const first = res.tabs.find((x) => x.audible && !x.restricted);
-      const active = res.activeTab && !res.activeTab.restricted ? res.activeTab : null;
-      const pick = first || active;
-      if (pick) {
-        if (!res.tabs.some((x) => x.id === pick.id)) state.tabs = [...res.tabs, { ...pick }].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
-        state.targetId = pick.id;
+      if (state.targetId == null) {
+        const firstAudible = res.tabs.find((x) => x.audible && !x.restricted);
+        const firstAny = res.tabs.find((x) => !x.restricted);
+        const active = res.activeTab && !res.activeTab.restricted ? res.activeTab : null;
+        const pick = firstAudible || firstAny || active;
+        if (pick) state.targetId = pick.id;
       }
+      renderTabs();
+      if (state.targetId != null) {
+        await media('state', undefined, { applyRemembered: !state.applied, poll: isPoll });
+        state.applied = true;
+      } else {
+        showStatus(res.activeTab && res.activeTab.restricted ? 'errRestricted' : 'noTarget');
+        renderPlayer(null);
+      }
+    } finally {
+      state.busy = false;
     }
-    renderTabs();
-    if (state.targetId != null) await media('state', undefined, !state.applied);
-    state.applied = true;
   }
 
   // ---------- Eventos ----------
@@ -175,8 +253,18 @@
     slider.min = String(C.SPEED_MIN);
     slider.max = String(C.SPEED_MAX);
     slider.step = String(C.SPEED_STEP);
+    const stopDrag = () => { state.draggingRate = false; };
+    slider.addEventListener('pointerdown', () => { state.draggingRate = true; });
+    slider.addEventListener('mousedown', () => { state.draggingRate = true; });
+    slider.addEventListener('touchstart', () => { state.draggingRate = true; }, { passive: true });
+    slider.addEventListener('pointerup', stopDrag);
+    slider.addEventListener('mouseup', stopDrag);
+    slider.addEventListener('touchend', stopDrag);
     slider.addEventListener('input', () => { $('rate-out').textContent = fmtRate(slider.value); });
-    slider.addEventListener('change', () => media('rate', Number(slider.value)));
+    slider.addEventListener('change', () => {
+      state.draggingRate = false;
+      media('rate', Number(slider.value));
+    });
 
     $('play').addEventListener('click', () => media('toggle'));
     for (const b of document.querySelectorAll('[data-seek]')) {
@@ -186,7 +274,7 @@
     $('remember').addEventListener('change', (e) => send({ type: 'setSettings', patch: { rememberRate: e.target.checked } }));
     $('mute-others').addEventListener('click', async () => {
       await send({ type: 'muteOthers', exceptTabId: state.targetId != null ? state.targetId : state.activeId });
-      refresh();
+      refresh(false);
     });
 
     const suite = $('suite');
@@ -201,8 +289,8 @@
       suite.append(a);
     }
 
-    refresh();
-    setInterval(refresh, 2000);
+    refresh(false);
+    setInterval(() => refresh(true), 2000);
   }
 
   init();
