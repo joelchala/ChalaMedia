@@ -4,7 +4,7 @@
 **Slug:** chalamedia · **ID:** `chalamedia@chaladev.site`
 **Categoría:** Reproductores de audio y video / Productivity
 **Licencia:** MIT
-**Paquete:** `store/paquetes/ChalaMedia_1.0.0.firefox.zip` (Firefox ≥ 113)
+**Paquete:** `store/paquetes/ChalaMedia_1.0.1.firefox.zip` (Firefox ≥ 113)
 
 ## Resumen (≤250)
 Radar de pestañas con audio y video: silencia, enfoca y controla velocidad, saltos y Picture-in-Picture. 100 % local, sin telemetría.

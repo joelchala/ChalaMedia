@@ -1,6 +1,6 @@
 {
   "name": "chala-media",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "ChalaMedia: radar de pestañas con audio/video y control de reproducción. Suite Chala.",
   "private": true,
   "type": "module",

@@ -22,7 +22,7 @@
 
 ## Cambios sin publicar
 
-Las tiendas tienen la `1.0.0` enviada antes de esta corrección (02/12/2026); falta subir versión y reenviar. Detalle en [bug.md](bug.md).
+Las tiendas tienen la `1.0.0` enviada antes de esta corrección (02/12/2026); falta enviar la `1.0.1`. Detalle en [bug.md](bug.md).
 
 - Play/Pausa vuelve a funcionar y muestra mensajes de error específicos.
 - El radar ya no se vacía a los 2 segundos.
@@ -39,7 +39,7 @@ npm run build   # dist/build/ + ZIP en store/paquetes/
 npm run clean
 ```
 
-Salidas: `store/paquetes/ChalaMedia_1.0.0.{chromium,edge,firefox}.zip`. El ZIP `chromium` sirve para Chrome, Brave, Vivaldi y Opera. Guía de carga en [dist/README.md](dist/README.md).
+Salidas: `store/paquetes/ChalaMedia_1.0.1.{chromium,edge,firefox}.zip`. El ZIP `chromium` sirve para Chrome, Brave, Vivaldi y Opera. Guía de carga en [dist/README.md](dist/README.md).
 
 ## Permisos
 

@@ -50,7 +50,7 @@ test('package.json: scripts, engines, 0 dependencias', () => {
 
 test('versión única: dist/version == manifest == package.json', () => {
   const v = read('dist', 'version').trim();
-  assert.equal(v, '1.0.0');
+  assert.equal(v, '1.0.1');
   assert.equal(json('src/manifest.json').version, v);
   assert.equal(json('package.json').version, v);
 });

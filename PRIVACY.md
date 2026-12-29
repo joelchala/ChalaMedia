@@ -1,6 +1,6 @@
 # Política de privacidad / Privacy Policy — ChalaMedia
 
-*Última actualización / Last updated: 2026-11-30 · v1.0.0*
+*Última actualización / Last updated: 2026-12-29 · v1.0.1*
 
 ## Español
 

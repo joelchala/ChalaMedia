@@ -3,7 +3,7 @@
 **Nombre:** ChalaMedia
 **Categoría:** Productividad
 **Idiomas:** Español (predeterminado), English
-**Paquete:** `store/paquetes/ChalaMedia_1.0.0.edge.zip`
+**Paquete:** `store/paquetes/ChalaMedia_1.0.1.edge.zip`
 
 ## Descripción corta (≤132)
 Radar de pestañas con audio y video: silencia, enfoca y controla velocidad, saltos y Picture-in-Picture. 100 % local.

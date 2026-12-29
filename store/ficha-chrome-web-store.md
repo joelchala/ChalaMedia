@@ -2,7 +2,7 @@
 
 **Nombre:** ChalaMedia
 **Categoría:** Productividad (herramientas)
-**Paquete:** `store/paquetes/ChalaMedia_1.0.0.chromium.zip` (también válido para Brave, Vivaldi y Opera Add-ons)
+**Paquete:** `store/paquetes/ChalaMedia_1.0.1.chromium.zip` (también válido para Brave, Vivaldi y Opera Add-ons)
 
 ## Resumen (≤132)
 Radar de pestañas con audio y video: silencia, enfoca y controla velocidad, saltos y Picture-in-Picture. 100 % local.

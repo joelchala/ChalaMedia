@@ -1,6 +1,6 @@
 # dist — compilación de ChalaMedia
 
-`dist/version` es la **única fuente de la versión** de compilación (`1.0.0`). `dist/build/` contiene las salidas descomprimidas (ignorado por git).
+`dist/version` es la **única fuente de la versión** de compilación (`1.0.1`). `dist/build/` contiene las salidas descomprimidas (ignorado por git).
 
 ```bash
 npm run icons   # genera iconos PNG
